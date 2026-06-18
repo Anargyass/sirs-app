@@ -44,7 +44,7 @@ func (h *DokterHandler) GetByID(c *gin.Context) {
 type createDokterRequest struct {
 	NamaDokter    string  `json:"nama_dokter"    binding:"required"`
 	Spesialisasi  string  `json:"spesialisasi"   binding:"required"`
-	NoStr         *string `json:"no_str"`
+	NoStr         string  `json:"no_str"         binding:"required"`
 	NoHp          string  `json:"no_hp"          binding:"required"`
 	Email         *string `json:"email"`
 	JadwalPraktik *string `json:"jadwal_praktik"`

@@ -67,3 +67,46 @@ func (h *PembayaranHandler) Settle(c *gin.Context) {
 	}
 	JSONSuccess(c, http.StatusOK, "Pembayaran berhasil dilunasi", nil)
 }
+
+// AddBiayaKamar handles POST /api/pembayaran/:id/rawat-inap — Admin manually adds room fee based on days stayed.
+func (h *PembayaranHandler) AddBiayaKamar(c *gin.Context) {
+	id := c.Param("id")
+	var req struct {
+		LamaRawatHari int `json:"lama_rawat_hari" binding:"required,min=1"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		JSONError(c, http.StatusBadRequest, "Data tidak valid: lama rawat hari harus diisi")
+		return
+	}
+
+	tambahan, err := h.repo.AddBiayaKamar(id, req.LamaRawatHari)
+	if err != nil {
+		log.Printf("[PembayaranHandler.AddBiayaKamar] error: %v", err)
+		JSONError(c, http.StatusInternalServerError, "Gagal menambahkan biaya kamar: "+err.Error())
+		return
+	}
+
+	JSONSuccess(c, http.StatusOK, "Biaya kamar berhasil ditambahkan ke tagihan", gin.H{
+		"tambahan_biaya": tambahan,
+	})
+}
+
+// AddTipDokter handles POST /api/pembayaran/:id/tip-dokter — Admin manually adds tip or extra fee for the doctor.
+func (h *PembayaranHandler) AddTipDokter(c *gin.Context) {
+	id := c.Param("id")
+	var req struct {
+		NominalTip float64 `json:"nominal_tip" binding:"required,min=1"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		JSONError(c, http.StatusBadRequest, "Data tidak valid: nominal tip harus diisi dengan benar")
+		return
+	}
+
+	if err := h.repo.AddTipDokter(id, req.NominalTip); err != nil {
+		log.Printf("[PembayaranHandler.AddTipDokter] error: %v", err)
+		JSONError(c, http.StatusInternalServerError, "Gagal menambahkan tip dokter: "+err.Error())
+		return
+	}
+
+	JSONSuccess(c, http.StatusOK, "Tip dokter berhasil ditambahkan ke tagihan", nil)
+}

@@ -17,6 +17,7 @@ type RekamMedisRepository interface {
 	Create(rm *models.RekamMedis) (string, error) // returns hex ObjectID
 	FindByID(hexID string) (*models.RekamMedis, error)
 	FindByPasienID(idPasien string) ([]models.RekamMedis, error)
+	FindByDokterID(idDokter string) ([]models.RekamMedis, error)
 	Delete(hexID string) error // compensating rollback only
 }
 
@@ -72,6 +73,27 @@ func (r *rekamMedisRepository) FindByPasienID(idPasien string) ([]models.RekamMe
 	defer cancel()
 
 	cursor, err := r.col.Find(ctx, bson.M{"id_pasien": idPasien})
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+
+	var items []models.RekamMedis
+	if err := cursor.All(ctx, &items); err != nil {
+		return nil, err
+	}
+	if items == nil {
+		items = []models.RekamMedis{}
+	}
+	return items, nil
+}
+
+// FindByDokterID retrieves all rekam medis documents for a specific doctor.
+func (r *rekamMedisRepository) FindByDokterID(idDokter string) ([]models.RekamMedis, error) {
+	ctx, cancel := ctx10s()
+	defer cancel()
+
+	cursor, err := r.col.Find(ctx, bson.M{"id_dokter": idDokter})
 	if err != nil {
 		return nil, err
 	}

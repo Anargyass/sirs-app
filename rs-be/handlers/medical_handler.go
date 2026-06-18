@@ -45,13 +45,15 @@ type ResepItem struct {
 
 // CheckupRequest is the request body for POST /api/checkup.
 type CheckupRequest struct {
-	IDPasien         string      `json:"id_pasien"          binding:"required"`
-	IDDokter         string      `json:"id_dokter"          binding:"required"`
-	Diagnosis        string      `json:"diagnosis"          binding:"required"`
-	Tindakan         string      `json:"tindakan"           binding:"required"`
-	HasilPemeriksaan string      `json:"hasil_pemeriksaan"  binding:"required"`
-	CatatanDokter    string      `json:"catatan_dokter"     binding:"required"`
-	ResepItems       []ResepItem `json:"resep_items"`
+	IDPasien         string              `json:"id_pasien"          binding:"required"`
+	IDDokter         string              `json:"id_dokter"          binding:"required"`
+	Diagnosis        string              `json:"diagnosis"`
+	Tindakan         string              `json:"tindakan"`
+	HasilPemeriksaan string              `json:"hasil_pemeriksaan"`
+	CatatanDokter    string              `json:"catatan_dokter"`
+	HasilLabList     []models.HasilLab   `json:"hasil_lab,omitempty"`
+	TandaVital       *models.TandaVital  `json:"tanda_vital,omitempty"`
+	ResepItems       []ResepItem         `json:"resep_items"`
 }
 
 // CreateCheckup handles POST /api/checkup — the polyglot orchestration endpoint.
@@ -72,7 +74,7 @@ func (h *MedicalHandler) CreateCheckup(c *gin.Context) {
 	}
 
 	// Step 1: Validate patient exists & fetch for room tariff later
-	pasien, err := h.pasienRepo.FindByID(req.IDPasien)
+	_, err := h.pasienRepo.FindByID(req.IDPasien)
 	if err != nil {
 		JSONError(c, http.StatusNotFound, "Pasien tidak ditemukan")
 		return
@@ -86,6 +88,10 @@ func (h *MedicalHandler) CreateCheckup(c *gin.Context) {
 		Tindakan:         req.Tindakan,
 		HasilPemeriksaan: req.HasilPemeriksaan,
 		CatatanDokter:    req.CatatanDokter,
+		BiayaJasaDokter:  100000.0,
+		LamaRawatHari:    0,
+		HasilLabList:     req.HasilLabList,
+		TandaVital:       req.TandaVital,
 	}
 	mongoID, err := h.rekamMedisRepo.Create(rm)
 	if err != nil {
@@ -148,12 +154,9 @@ func (h *MedicalHandler) CreateCheckup(c *gin.Context) {
 		totalObat += harga * float64(item.Jumlah)
 	}
 
-	// Step 5: Fetch kamar tariff (inpatient only)
-	var tarifKamar float64
-	if pasien.IDKamar != nil && *pasien.IDKamar != "" {
-		tx.QueryRow(`SELECT tarif_per_hari FROM KAMAR WHERE id_kamar = ?`, *pasien.IDKamar).Scan(&tarifKamar) // nolint — best effort
-	}
-	totalTagihan := tarifKamar + totalObat
+	// Step 5: Calculate initial bill (doctor fee + medicines)
+	biayaJasaDokter := 100000.0
+	totalTagihan := biayaJasaDokter + totalObat
 
 	// Step 6: Insert PEMBAYARAN
 	idPembayaran := uuid.New().String()
@@ -178,9 +181,11 @@ func (h *MedicalHandler) CreateCheckup(c *gin.Context) {
 	}
 
 	JSONSuccess(c, http.StatusCreated, "Pemeriksaan berhasil disimpan", gin.H{
-		"id_rekam_medis": mongoID,
-		"id_pembayaran":  idPembayaran,
-		"total_tagihan":  totalTagihan,
+		"id_rekam_medis":    mongoID,
+		"id_pembayaran":     idPembayaran,
+		"biaya_jasa_dokter": biayaJasaDokter,
+		"biaya_obat":        totalObat,
+		"total_tagihan":     totalTagihan,
 	})
 }
 
@@ -202,6 +207,18 @@ func (h *MedicalHandler) ListByPasien(c *gin.Context) {
 	if err != nil {
 		log.Printf("[MedicalHandler.ListByPasien] error: %v", err)
 		JSONError(c, http.StatusInternalServerError, "Gagal mengambil rekam medis")
+		return
+	}
+	JSONSuccess(c, http.StatusOK, "Rekam medis berhasil diambil", items)
+}
+
+// ListByDokter handles GET /api/rekam-medis/dokter/:id_dokter
+func (h *MedicalHandler) ListByDokter(c *gin.Context) {
+	idDokter := c.Param("id_dokter")
+	items, err := h.rekamMedisRepo.FindByDokterID(idDokter)
+	if err != nil {
+		log.Printf("[MedicalHandler.ListByDokter] error: %v", err)
+		JSONError(c, http.StatusInternalServerError, "Gagal mengambil rekam medis dokter")
 		return
 	}
 	JSONSuccess(c, http.StatusOK, "Rekam medis berhasil diambil", items)

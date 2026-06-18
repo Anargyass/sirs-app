@@ -13,6 +13,8 @@ type PembayaranRepository interface {
 	FindByID(id string) (*models.Pembayaran, error)
 	FindByPasienID(idPasien string) ([]models.Pembayaran, error)
 	Settle(id, metodePembayaran string) error
+	AddBiayaKamar(id string, lamaRawatHari int) (float64, error)
+	AddTipDokter(id string, nominal float64) error
 }
 
 type pembayaranRepository struct {
@@ -93,6 +95,55 @@ func (r *pembayaranRepository) Settle(id, metodePembayaran string) error {
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
 		return fmt.Errorf("pembayaran with id %s not found", id)
+	}
+	return nil
+}
+
+// AddBiayaKamar calculates the room fee based on lamaRawatHari and kamar tariff, adds it to the total_tagihan.
+// Returns the calculated biaya kamar.
+func (r *pembayaranRepository) AddBiayaKamar(id string, lamaRawatHari int) (float64, error) {
+	// Find tarif_per_hari
+	var tarif float64
+	queryTarif := `
+		SELECT k.tarif_per_hari 
+		FROM PEMBAYARAN p
+		JOIN PASIEN ps ON p.id_pasien = ps.id_pasien
+		JOIN KAMAR k ON ps.id_kamar = k.id_kamar
+		WHERE p.id_pembayaran = ?
+	`
+	err := r.db.QueryRow(queryTarif, id).Scan(&tarif)
+	if err == sql.ErrNoRows {
+		return 0, fmt.Errorf("pasien tidak terdaftar di kamar manapun atau pembayaran tidak ditemukan")
+	} else if err != nil {
+		return 0, err
+	}
+
+	tambahan := tarif * float64(lamaRawatHari)
+
+	// Update total tagihan
+	queryUpdate := `UPDATE PEMBAYARAN SET total_tagihan = total_tagihan + ? WHERE id_pembayaran = ? AND status_pembayaran != 'Lunas'`
+	result, err := r.db.Exec(queryUpdate, tambahan, id)
+	if err != nil {
+		return 0, err
+	}
+	rows, _ := result.RowsAffected()
+	if rows == 0 {
+		return 0, fmt.Errorf("pembayaran sudah lunas atau tidak ditemukan")
+	}
+
+	return tambahan, nil
+}
+
+// AddTipDokter manually adds extra tip/fee to the total_tagihan.
+func (r *pembayaranRepository) AddTipDokter(id string, nominal float64) error {
+	queryUpdate := `UPDATE PEMBAYARAN SET total_tagihan = total_tagihan + ? WHERE id_pembayaran = ? AND status_pembayaran != 'Lunas'`
+	result, err := r.db.Exec(queryUpdate, nominal, id)
+	if err != nil {
+		return err
+	}
+	rows, _ := result.RowsAffected()
+	if rows == 0 {
+		return fmt.Errorf("pembayaran sudah lunas atau tidak ditemukan")
 	}
 	return nil
 }

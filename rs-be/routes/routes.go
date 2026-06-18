@@ -130,6 +130,8 @@ func SetupRouter(db *sql.DB, mongoDB *mongo.Database) *gin.Engine {
 			pembayaran.GET("/:id", pembayaranH.GetByID)
 			pembayaran.GET("/pasien/:id_pasien", pembayaranH.ListByPasien)
 			pembayaran.PUT("/:id/bayar", pembayaranH.Settle) // kasir settle
+			pembayaran.POST("/:id/rawat-inap", pembayaranH.AddBiayaKamar) // admin tagih kamar
+			pembayaran.POST("/:id/tip-dokter", pembayaranH.AddTipDokter) // admin tambah tip dokter
 		}
 
 		// REKAM MEDIS (MongoDB)
@@ -137,6 +139,7 @@ func SetupRouter(db *sql.DB, mongoDB *mongo.Database) *gin.Engine {
 		{
 			rekamMedis.GET("/:id", medicalH.GetRekamMedis)
 			rekamMedis.GET("/pasien/:id_pasien", medicalH.ListByPasien)
+			rekamMedis.GET("/dokter/:id_dokter", medicalH.ListByDokter)
 		}
 
 		// RESEP

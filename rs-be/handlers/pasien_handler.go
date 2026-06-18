@@ -73,7 +73,7 @@ func (h *PasienHandler) Create(c *gin.Context) {
 
 	if err := h.repo.Create(pasien); err != nil {
 		log.Printf("[PasienHandler.Create] error: %v", err)
-		JSONError(c, http.StatusInternalServerError, "Gagal mendaftarkan pasien")
+		JSONError(c, http.StatusInternalServerError, "Gagal mendaftarkan pasien: "+err.Error())
 		return
 	}
 	JSONSuccess(c, http.StatusCreated, "Pasien berhasil didaftarkan", pasien)
@@ -104,7 +104,7 @@ func (h *PasienHandler) Update(c *gin.Context) {
 
 	if err := h.repo.Update(existing); err != nil {
 		log.Printf("[PasienHandler.Update] error: %v", err)
-		JSONError(c, http.StatusInternalServerError, "Gagal mengupdate data pasien")
+		JSONError(c, http.StatusInternalServerError, "Gagal mengupdate data pasien: "+err.Error())
 		return
 	}
 	JSONSuccess(c, http.StatusOK, "Pasien berhasil diupdate", existing)
